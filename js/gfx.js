@@ -7,15 +7,20 @@ import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 C[k]=s.slice(0,a)+`#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
 	{int nB=shadowMapSize.x<1500.?6:shadowMapSize.x<2500.?10:14,nF=shadowMapSize.x<1500.?10:shadowMapSize.x<2500.?18:30;
 	float ig=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853;vec2 tx=1./shadowMapSize;float zr=shadowCoord.z,sr=clamp(shadowRadius*.075,3.*tx.x,.016),zb=0.,nb=0.;
+	#ifdef SKIN_SH
+	{float w=max(1.5*tx.x,min(shadowRadius*.0125,.0022)),q=0.;for(int i=0;i<30;i++){float r=sqrt((float(i)+.5)/30.),a=float(i)*2.3999632+ig;vec2 o=vec2(cos(a),sin(a))*r*w;q+=texture2DCompare(shadowMap,shadowCoord.xy+o,zr-w*.10);}shadow=q/30.;}
+	#else
 	for(int i=0;i<14;i++){if(i>=nB)break;float r=sqrt((float(i)+.5)/float(nB)),a=float(i)*2.3999632+ig;vec2 o=vec2(cos(a),sin(a))*r*sr;float d=unpackRGBAToDepth(texture2D(shadowMap,shadowCoord.xy+o)),z=zr+dot(rpG,o)-r*sr*.03;if(d<z){zb+=zr-d+dot(rpG,o);nb+=1.;}}
-	if(nb>.5){float w=clamp(zb/nb*shadowRadius,1.2*tx.x,.016);float s=0.;for(int i=0;i<30;i++){if(i>=nF)break;float r=sqrt((float(i)+.5)/float(nF)),a=float(i)*2.3999632+ig;vec2 o=vec2(cos(a),sin(a))*r*w;s+=texture2DCompare(shadowMap,shadowCoord.xy+o,zr+dot(rpG,o)-r*w*.03);}shadow=s/float(nF);}}
+	if(nb>.5){float w=clamp(zb/nb*shadowRadius,1.2*tx.x,.016);float s=0.;for(int i=0;i<30;i++){if(i>=nF)break;float r=sqrt((float(i)+.5)/float(nF)),a=float(i)*2.3999632+ig;vec2 o=vec2(cos(a),sin(a))*r*w;s+=texture2DCompare(shadowMap,shadowCoord.xy+o,zr+dot(rpG,o)-r*w*.03);}shadow=s/float(nF);}
+	#endif
+	}
 	`+s.slice(b);C[k]=C[k].replace(/(float getShadow\([^{]*\{[\s\S]*?shadowCoord\.z \+= shadowBias;)/,`$1
 vec2 rpG=vec2(0.);{vec3 dx=dFdx(shadowCoord.xyz),dy=dFdy(shadowCoord.xyz);float dt=dx.x*dy.y-dx.y*dy.x;if(abs(dt)>1e-14)rpG=clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/dt,-3.,3.);}`)}
 export const LAYERS=['steel','iron','gold','leather','cloth','gambeson','mail','fur','bone','wood','stone','rock','mud','turf','bark','crystal','goblin','orc','skinA','skinB','skinC','eye','glow','coal','hair'];
 // outfits carry their own baked relief: normal xy + occlusion, and an albedo gain (seams, wear, dirt)
 export const MACRO=['peasant','gambeson','leather','plate','robe','gear','weapon'];
 // hand painted faces, one array layer each; aMac 40 marks the geometry that wears one
-export const FACES=14,FACE_ID=40;
+export const FACES=16,FACE_ID=40;
 export const LI=Object.fromEntries(LAYERS.map((n,i)=>[n,i]));
 const METAL={steel:1,iron:.92,gold:1,mail:.9};
 export const PRESETS={
@@ -42,19 +47,19 @@ export function initRenderer(canvas){
 export function guessPreset(){const n=caps.name.toLowerCase();if(/swiftshader|llvmpipe|software|basic render/.test(n))return'low';if(/mali|adreno|powervr|apple gpu/.test(n)&&/mobi|android|iphone|ipad/i.test(navigator.userAgent))return'low';if(/rtx|radeon rx [6-9]|rx 9|arc|m[2-9] (pro|max|ultra)/.test(n))return'high';if(/intel|uhd|iris|vega|radeon\(tm\) graphics/.test(n))return'medium';return'high'}
 
 // ------------------------------------------------ texture arrays
-export const texU={tAlb:{value:null},tNrm:{value:null},tMac:{value:null},tFcA:{value:null},tFcN:{value:null}};
+export const texU={tAlb:{value:null},tNrm:{value:null},tMac:{value:null},tFcA:{value:null},tFcN:{value:null},tFcM:{value:null}};
 async function loadMacro(base,size,onOne){
   const n=MACRO.length,D=new Uint8Array(size*size*4*n),cv=document.createElement('canvas');cv.width=cv.height=size;const cx=cv.getContext('2d',{willReadFrequently:true});
   const im=u=>new Promise((res,rej)=>{const m=new Image();m.onload=()=>res(m);m.onerror=()=>rej(new Error('texture '+u));m.src=u});
   for(let i=0;i<n;i++){const[a,b]=await Promise.all(['n','g'].map(s=>im(`${base}m_${MACRO[i]}_${s}.jpg`)));cx.drawImage(a,0,0,size,size);const p=cx.getImageData(0,0,size,size).data;cx.drawImage(b,0,0,size,size);const q=cx.getImageData(0,0,size,size).data;for(let k=3;k<q.length;k+=4)p[k]=q[k-1];D.set(p,i*size*size*4);onOne&&onOne();await new Promise(r=>setTimeout(r))}
   const t=new THREE.DataArrayTexture(D,size,size,n);t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;texU.tMac.value?.dispose();texU.tMac.value=t}
-async function loadFaces(base,size,onOne){
-  const cv=document.createElement('canvas');cv.width=cv.height=size;const cx=cv.getContext('2d',{willReadFrequently:true});const im=u=>new Promise((res,rej)=>{const m=new Image();m.onload=()=>res(m);m.onerror=()=>rej(new Error('texture '+u));m.src=u});
-  for(const[key,suf]of[['tFcA','_a'],['tFcN','_n']]){const D=new Uint8Array(size*size*4*FACES);for(let i=0;i<FACES;i+=4){const L=await Promise.all([0,1,2,3].filter(k=>i+k<FACES).map(k=>im(`${base}face${i+k}${suf}.jpg`)));L.forEach((m,k)=>{cx.drawImage(m,0,0,size,size);D.set(cx.getImageData(0,0,size,size).data,(i+k)*size*size*4);onOne&&onOne()});await new Promise(r=>setTimeout(r))}
+async function loadFaces(base,sz,onOne){
+  const cv=document.createElement('canvas');const cx=cv.getContext('2d',{willReadFrequently:true});const im=u=>new Promise((res,rej)=>{const m=new Image();m.onload=()=>res(m);m.onerror=()=>rej(new Error('texture '+u));m.src=u});
+  for(const[key,suf]of[['tFcA','_a'],['tFcN','_n'],['tFcM','_m']]){const size=suf==='_m'?Math.min(768,sz):sz;cv.width=cv.height=size;const D=new Uint8Array(size*size*4*FACES);for(let i=0;i<FACES;i+=4){const L=await Promise.all([0,1,2,3].filter(k=>i+k<FACES).map(k=>im(`${base}face${i+k}${suf}.jpg`)));L.forEach((m,k)=>{cx.drawImage(m,0,0,size,size);D.set(cx.getImageData(0,0,size,size).data,(i+k)*size*size*4);onOne&&onOne()});await new Promise(r=>setTimeout(r))}
     const t=new THREE.DataArrayTexture(D,size,size,FACES);t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;texU[key].value?.dispose();texU[key].value=t}}
 export async function loadLayers(base,size,onProg){
   const n=LAYERS.length,cv=document.createElement('canvas');cv.width=cv.height=size;const cx=cv.getContext('2d',{willReadFrequently:true});
-  const A=new Uint8Array(size*size*4*n),N=new Uint8Array(size*size*4*n);let done=0;const tot=n*2+MACRO.length+FACES*2;
+  const A=new Uint8Array(size*size*4*n),N=new Uint8Array(size*size*4*n);let done=0;const tot=n*2+MACRO.length+FACES*3;
   const one=async(name,i,suf,dst)=>{let img=null;if(!['eye','glow','coal'].includes(name)){img=await new Promise((res,rej)=>{const m=new Image();m.onload=()=>res(m);m.onerror=()=>rej(new Error('texture '+name));m.src=base+name+suf+'.jpg'})}
     else if(name==='coal'){img=await new Promise(res=>{const m=new Image();m.onload=()=>res(m);m.onerror=()=>res(null);m.src=base+'rock'+suf+'.jpg'})}
     if(img){cx.drawImage(img,0,0,size,size);dst.set(cx.getImageData(0,0,size,size).data,i*size*size*4)}
@@ -69,7 +74,7 @@ export async function loadLayers(base,size,onProg){
 const metalGLSL='float metalOf(int l){'+LAYERS.map((n,i)=>METAL[n]?`if(l==${i})return ${METAL[n].toFixed(2)};`:'').join('')+'return 0.;}';
 export function uber(o={}){
   const m=new THREE.MeshStandardMaterial({roughness:1,metalness:1,side:o.double?THREE.DoubleSide:THREE.FrontSide});
-  m.userData.u={uFlash:{value:new THREE.Color(0,0,0)},uDis:{value:0},uTint:{value:new THREE.Color(1,1,1)},uSkin:{value:-1},uGlow:{value:1},uRim:{value:new THREE.Color(0,0,0)},uSway:{value:o.sway??1},uDye:{value:new THREE.Vector4(1,1,1,0)},uVest:{value:new THREE.Vector3(1,1,1)},uFace:{value:0},uTone:{value:new THREE.Vector3(1,1,1)},uIce:{value:0}};
+  m.userData.u={uFlash:{value:new THREE.Color(0,0,0)},uDis:{value:0},uTint:{value:new THREE.Color(1,1,1)},uSkin:{value:-1},uGlow:{value:1},uRim:{value:new THREE.Color(0,0,0)},uSway:{value:o.sway??1},uDye:{value:new THREE.Vector4(1,1,1,0)},uVest:{value:new THREE.Vector3(1,1,1)},uFace:{value:0},uTone:{value:new THREE.Vector3(1,1,1)},uIce:{value:0},uHem:{value:new THREE.Vector4(0,0,0,0)},uDq:{value:new THREE.Vector2(1,0)},uFem:{value:0},uHose:{value:new THREE.Vector3(1,1,1)}};
   m.defines={...(m.defines||{}),...(o.gi?{USE_BGI:''}:{})};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,texU,{uTime:U.time,uWind:U.wind,uGIS:U.giScale},m.userData.u);
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
@@ -77,8 +82,11 @@ attribute float aLayer;attribute float aMac;attribute vec2 uv2;attribute vec2 uv
 #ifdef USE_BGI
 attribute vec4 color_1;varying vec3 vGI;
 #endif
-varying vec2 vT;varying vec2 vDat;varying vec4 vTin;varying float vLay;varying vec3 vWP;uniform float uTime,uWind,uSway;`)
-    .replace('#include <project_vertex>',`vT=uv;vT2=uv2;vMac=aMac;vDat=uv1;vLay=aLayer;vec3 tq=color.rgb;vTin=vec4(tq*tq*3.,color.a);
+varying vec2 vT;varying vec2 vDat;varying vec4 vTin;varying float vLay;varying vec3 vWP,vBp;uniform float uTime,uWind,uSway;uniform vec2 uDq;uniform float uFem;`)
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+// a woman's build, shaped in the rest pose before the bones move it: waist, ribs, shoulders, chest, hips
+if(uFem>0.){vec3 b=transformed*uDq.x+vec3(0.,uDq.y,0.);float ax=abs(b.x),in_=smoothstep(.27,.17,ax);float ws=exp(-pow((b.y-1.17)/.115,2.)),rb=exp(-pow((b.y-1.345)/.11,2.)),hp=exp(-pow((b.y-.985)/.10,2.));float sx=1.-in_*(.125*ws+.085*rb-.035*hp),sz=1.-in_*(.07*ws+.10*rb*step(b.z,.0));b.x*=sx;b.z*=sz;b.x-=sign(b.x)*.016*smoothstep(1.30,1.44,b.y)*smoothstep(.10,.18,ax);vec2 q=vec2(ax-.076,b.y-1.325);b.z+=.030*exp(-dot(q,q)/.0042)*smoothstep(.02,.09,b.z);transformed=mix(transformed,(b-vec3(0.,uDq.y,0.))/uDq.x,uFem);}`)
+    .replace('#include <project_vertex>',`vT=uv;vBp=position*uDq.x+vec3(0.,uDq.y,0.);vT2=uv2;vMac=aMac;vDat=uv1;vLay=aLayer;vec3 tq=color.rgb;vTin=vec4(tq*tq*3.,color.a);
 #ifdef USE_BGI
 vGI=color_1.rgb*color_1.rgb*2.;
 #endif
@@ -86,7 +94,7 @@ if(uv1.y>.001&&aLayer<14.5&&uSway>0.){vec3 wp=(modelMatrix*vec4(transformed,1.))
 #include <project_vertex>
 vWP=(modelMatrix*vec4(transformed,1.)).xyz;`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-precision highp sampler2DArray;uniform sampler2DArray tAlb,tNrm,tMac,tFcA,tFcN;varying vec2 vT;varying vec2 vT2;varying float vMac;varying vec2 vDat;varying vec4 vTin;varying float vLay;varying vec3 vWP;uniform vec3 uFlash,uTint,uRim,uVest;uniform vec4 uDye;uniform float uDis,uSkin,uGlow,uTime,uGIS,uFace,uIce;uniform vec3 uTone;
+precision highp sampler2DArray;uniform sampler2DArray tAlb,tNrm,tMac,tFcA,tFcN;varying vec2 vT;varying vec2 vT2;varying float vMac;varying vec2 vDat;varying vec4 vTin;varying float vLay;varying vec3 vWP;uniform vec3 uFlash,uTint,uRim,uVest;uniform vec4 uDye;uniform float uDis,uSkin,uGlow,uTime,uGIS,uFace,uIce;uniform vec3 uTone;uniform vec4 uHem;uniform vec3 uHose;varying vec3 vBp;
 #ifdef USE_BGI
 varying vec3 vGI;
 #endif
@@ -95,9 +103,10 @@ float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 vec3 gEmis;float gAO,gMk,gFw;vec4 gMac,gFn;
 vec3 pn(vec3 N,vec2 uv,vec2 nm,float fd){vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(uv),s1=dFdy(uv);vec3 q1p=cross(q1,N),q0p=cross(N,q0);vec3 T=q1p*s0.x+q0p*s1.x,B=q1p*s0.y+q0p*s1.y;float dt=max(dot(T,T),dot(B,B));float sc=dt==0.?0.:inversesqrt(dt);return normalize((T*nm.x-B*nm.y)*sc*fd+N*sqrt(max(.05,1.-dot(nm,nm))));}`)
-    .replace('#include <map_fragment>',`int lay=int(vLay+.5);if(uSkin>=0.&&lay>=18&&lay<=20)lay=int(uSkin+.5);vec3 uvl=vec3(vT,float(lay));vec4 tA=texture(tAlb,uvl),tN=texture(tNrm,uvl);gMk=vMac>-.5&&vMac<30.?1.:0.;gMac=gMk>.5?texture(tMac,vec3(vT2,vMac+.0)):vec4(.5,.5,1.,.5);gFw=0.;if(lay==24){float cv=max(tA.r,max(tA.g,tA.b));vec2 dx=dFdx(vT)*float(textureSize(tAlb,0).x),dy=dFdy(vT)*float(textureSize(tAlb,0).x);float ld=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.));cv*=1.+ld*.55;if(cv<.20)discard;}vec3 alb=pow(tA.rgb,vec3(2.2))*vTin.rgb;if(lay==24)alb=mix(vec3(.55),pow(tA.rgb,vec3(1.3)),.65)*vTin.rgb*.62;if(lay>=18&&lay<=20){alb*=uTone;if(vMac>30.){gFw=smoothstep(.05,.20,vT2.x)*smoothstep(.95,.80,vT2.x)*smoothstep(.02,.12,vT2.y)*smoothstep(1.,.93,vT2.y);vec3 fu=vec3(vT2,uFace);gFn=texture(tFcN,fu);alb=mix(alb,pow(texture(tFcA,fu).rgb,vec3(2.2))*vTin.rgb,gFw);tN.b=mix(tN.b,.16+gFn.b*.86,gFw);}alb*=.80;}if(uDye.a>0.&&lay==4){float ld=dot(alb,vec3(.3,.59,.11));alb=mix(alb,uDye.rgb*ld,uDye.a);}if(uDye.a>0.&&lay==3){float lv=dot(alb,vec3(.3,.59,.11));alb=mix(alb,uVest*lv,.72);}alb*=gMac.a*2.;gAO=vTin.a*gMac.b;float wear=vDat.x*(gMk>.5?.35:1.);float met=metalOf(lay);
+    .replace('#include <map_fragment>',`int lay=int(vLay+.5);if(uSkin>=0.&&lay>=18&&lay<=20)lay=int(uSkin+.5);vec3 uvl=vec3(vT,float(lay));vec4 tA=texture(tAlb,uvl),tN=texture(tNrm,uvl);gMk=vMac>-.5&&vMac<30.?1.:0.;gMac=gMk>.5?texture(tMac,vec3(vT2,vMac+.0)):vec4(.5,.5,1.,.5);gFw=0.;if(lay==24){float cv=max(tA.r,max(tA.g,tA.b));vec2 dx=dFdx(vT)*float(textureSize(tAlb,0).x),dy=dFdy(vT)*float(textureSize(tAlb,0).x);float ld=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.));cv*=1.+ld*.55;if(cv<.20)discard;}vec3 alb=pow(tA.rgb,vec3(2.2))*vTin.rgb;if(lay==24)alb=mix(vec3(.55),pow(tA.rgb,vec3(1.3)),.65)*vTin.rgb*.62;if(lay>=18&&lay<=20){alb*=uTone;if(vMac>30.){gFw=smoothstep(.05,.20,vT2.x)*smoothstep(.95,.80,vT2.x)*smoothstep(.02,.12,vT2.y)*smoothstep(1.,.93,vT2.y);vec3 fu=vec3(vT2,uFace);gFn=texture(tFcN,fu);alb=mix(alb,pow(texture(tFcA,fu).rgb,vec3(2.2))*vTin.rgb,gFw);tN.b=mix(tN.b,.16+gFn.b*.86,gFw);}alb*=.80;}if(uDye.a>0.&&lay==4){float ld=dot(alb,vec3(.3,.59,.11));alb=mix(alb,uDye.rgb*ld,uDye.a);}if(uDye.a>0.&&lay==3){float lv=dot(alb,vec3(.3,.59,.11));alb=mix(alb,uVest*lv,.72);}if(lay==5)alb*=uHose;alb*=gMac.a*2.;gAO=vTin.a*gMac.b;float wear=vDat.x*(gMk>.5?.35:1.);float met=metalOf(lay);
 float dirt=smoothstep(.75,.15,gAO)*(1.-.3*met);alb*=mix(vec3(1.),vec3(.42,.36,.30),dirt*.75);alb=mix(alb,min(alb*2.1+.03,vec3(.9)),wear*.55*(met>.5?1.:lay==9||lay==3?.6:.25));
 gEmis=vec3(0.);if(lay==22){gEmis=vTin.rgb*7.*uGlow;alb=vec3(0.);}else if(lay==15){gEmis=alb*vDat.y*3.2*uGlow;}else if(lay==23){float k=vDat.y;float fl=.65+.35*sin(uTime*(2.+k*3.)+vWP.x*19.+vWP.z*23.);alb=vec3(.02);gEmis=mix(vec3(1.6,.09,.0),vec3(6.,1.9,.30),k)*k*k*fl*2.2*uGlow;}
+if(uHem.y>0.&&vDat.y>=uHem.w){float ha=atan(vBp.x,vBp.z);vec2 hc=vec2(cos(ha),sin(ha));float h1=n3(vec3(hc*2.6,uHem.z)),h2=n3(vec3(hc*11.,uHem.z+3.7)),h3=n3(vec3(hc*34.,uHem.z+9.1));float hy=uHem.x+uHem.y*(h1*1.0-.35+pow(h2,3.)*1.5+h3*.12);if(vBp.y<hy)discard;alb*=mix(.55,1.,smoothstep(0.,.03,vBp.y-hy));}
 if(uDis>0.){float dn=n3(vWP*9.)*.65+n3(vWP*27.)*.35;if(dn<uDis)discard;gEmis+=vec3(4.,1.1,.2)*smoothstep(.07,.0,dn-uDis);}
 if(uIce>0.){float fn=n3(vWP*14.)*.6+n3(vWP*41.)*.4,ic=smoothstep(1.-uIce,1.35-uIce*.9,fn+.25*max(0.,normalize(cross(dFdx(vWP),dFdy(vWP))).y));alb=mix(alb,vec3(.13,.27,.40)*(.45+.8*fn),ic*.62);gEmis+=vec3(.004,.020,.036)*ic*uIce;}
 diffuseColor.rgb=alb*uTint;`)

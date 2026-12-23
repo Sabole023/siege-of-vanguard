@@ -196,3 +196,5 @@ svg.i{width:1.25em;height:1.25em;fill:currentColor;vertical-align:-.24em;flex:no
 html,body,#app{overflow:clip}
 .uc .wi .it img,.mc .wi .it img{filter:brightness(1.7) contrast(1.05);transform:scale(1.35)}
 .uc .wi .it,.mc .wi .it{overflow:hidden}
+
+.set .crd{grid-column:1/-1;margin:0;font-size:.82em;line-height:1.5;opacity:.72;user-select:text}

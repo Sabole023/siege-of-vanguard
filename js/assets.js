@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {LI,MACRO,FACE_ID} from './gfx.js';
-export const A={human:null,goblin:null,berserker:null,blackknight:null,warlord:null,weapons:null,people:null,env:null,smithy:null,clips:null};
-const FILES={human:5.2,goblin:.9,berserker:1.4,blackknight:.7,warlord:1.7,weapons:.5,people:7.3,env:2.2,smithy:1.6}; // compressed MB
+import {LI,MACRO,FACE_ID} from './gfx.js';import {setHeads,loadStrands} from './heads.js';
+export const A={human:null,goblin:null,berserker:null,blackknight:null,warlord:null,weapons:null,env:null,smithy:null,clips:null};
+const FILES={human:5.2,goblin:.9,berserker:1.4,blackknight:.7,warlord:1.7,weapons:.5,heads:9,env:2.2,smithy:1.6}; // compressed MB
 export const EXT='glb';
 // models travel as {"gz":"<base64 of gzip>"} so that every visitor of a shared link may load them; plain .glb files work too
 function unpack(buf){const s=new TextDecoder().decode(buf),i=s.indexOf(':"')+2,b=s.slice(i,s.lastIndexOf('"'));if(Uint8Array.fromBase64)return Uint8Array.fromBase64(b).buffer;const t=atob(b),o=new Uint8Array(t.length);for(let k=0;k<t.length;k++)o[k]=t.charCodeAt(k);return o.buffer}
@@ -19,8 +19,10 @@ function conv(prims){ // merge material groups into one draw call; material name
 export function digest(gltf){ // -> {meshes:{name:{geo,inv,mat}},bones,clips}
   const out={meshes:{},rig:null,clips:{}};gltf.scene.updateMatrixWorld(true);const groups=new Map();
   gltf.scene.traverse(n=>{if(n.isMesh){const own=n.parent&&n.parent.isGroup&&n.parent!==gltf.scene&&!n.parent.isScene&&n.parent.children.every(c=>c.isMesh)?n.parent:n;const k=(own.name||n.name).replace(/_\d+$/,'');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(n)}});
-  for(const[k,ms]of groups){const geo=conv(ms.map(m=>({g:m.geometry,name:m.material.name,color:m.material.color})));const m=ms[0];const e={geo};if(m.isSkinnedMesh){e.inv=m.skeleton.boneInverses.map(x=>x.clone());e.bones=m.skeleton.bones.map(b=>b.name);e.bind=m.bindMatrix.clone();if(!out.rig){let r=m.skeleton.bones[0];while(r.parent&&r.parent!==gltf.scene)r=r.parent;out.rig=r}}else{geo.applyMatrix4(m.matrixWorld);const nn=geo.attributes.normal;geo.computeBoundingSphere()}out.meshes[k]=e}
+  for(const[k,ms]of groups){const geo=conv(ms.map(m=>({g:m.geometry,name:m.material.name,color:m.material.color})));const m=ms[0];const e={geo};if(m.isSkinnedMesh){e.inv=m.skeleton.boneInverses.map(x=>x.clone());e.bones=m.skeleton.bones.map(b=>b.name);e.bind=m.bindMatrix.clone();if(!out.rig){let r=m.skeleton.bones[0];while(r.parent&&r.parent!==gltf.scene)r=r.parent;out.rig=r}const D=new THREE.Matrix4().multiplyMatrices(m.skeleton.bones[0].matrixWorld,e.inv[0]);e.dq=[D.elements[5],D.elements[13]];e.D=D}else{geo.applyMatrix4(m.matrixWorld);const nn=geo.attributes.normal;geo.computeBoundingSphere()}out.meshes[k]=e}
+  // left-handed twins of the plain clothes: strap, pouch and dagger change sides
+  if(out.rig)for(const k of Object.keys(out.meshes))if(/^outfit_(peasant|gambeson|leather)/.test(k)){const e=out.meshes[k],g=e.geo.clone(),p=g.attributes.position.array,n=g.attributes.normal.array,ji=g.attributes.skinIndex.array,ix=g.index.array,sw=e.bones.map(b=>{const o=/L$/.test(b)?b.replace(/L$/,'R'):/R$/.test(b)?b.replace(/R$/,'L'):b,i=e.bones.indexOf(o);return i<0?e.bones.indexOf(b):i});const ox=e.D.elements[12]/e.D.elements[0];for(let i=0;i<p.length;i+=3)p[i]=-p[i]-2*ox;for(let i=0;i<n.length;i+=4)n[i]=-n[i];for(let i=0;i<ji.length;i++)ji[i]=sw[ji[i]];for(let i=0;i<ix.length;i+=3){const t=ix[i];ix[i]=ix[i+1];ix[i+1]=t}out.meshes[k+'~']={...e,geo:g}}
   for(const c of gltf.animations)out.clips[c.name]=c;return out}
 export async function loadModels(onP){const L=new GLTFLoader();const tot=Object.values(FILES).reduce((a,b)=>a+b);const got={};A.clips=await(await fetch('assets/clips.json')).json();
-  const names=Object.keys(FILES);const run=async n=>{const up=b=>{got[n]=Math.min(FILES[n],b/1.34e6);onP&&onP(Math.min(.99,Object.values(got).reduce((a,b)=>a+b,0)/tot),n)};let buf;try{buf=await inflate(unpack(await bytes(`assets/${n}.json`,up)))}catch(e){buf=await bytes(`assets/${n}.${EXT}`,up)}const g=await L.parseAsync(buf,'');A[n]=digest(g)};
-  const q=names.slice();await Promise.all([0,1,2].map(async()=>{while(q.length)await run(q.shift())}));return A}
+  const names=Object.keys(FILES);const run=async n=>{const up=b=>{got[n]=Math.min(FILES[n],b/1.34e6);onP&&onP(Math.min(.99,Object.values(got).reduce((a,b)=>a+b,0)/tot),n)};let buf;try{buf=await inflate(unpack(await bytes(`assets/${n}.json`,up)))}catch(e){buf=await bytes(`assets/${n}.${EXT}`,up)}if(n==='heads'){setHeads(buf);return}const g=await L.parseAsync(buf,'');A[n]=digest(g)};
+  const q=names.slice();await loadStrands('tex/strand.jpg');await Promise.all([0,1,2].map(async()=>{while(q.length)await run(q.shift())}));return A}
