@@ -201,9 +201,9 @@ function loseBattle(){const b=S.b;if(b.state==='setup'||b.state==='run'){b.state
 // ------------------------------------------------------------------ frame loop
 let lt=0,fpsN=0,fpsT=0,slowN=0;
 // Frame pacing: on a fast monitor the page can ask for frames quicker than the graphics card draws them. Left alone the queue fills up and the
-// picture freezes for a quarter of a second at a time, so no more than two frames are ever in flight.
-const inFlight=[];let drawnAt=0;function cardBusy(){if(window.__step||!G.renderer)return false;const gl=G.renderer.getContext();while(inFlight.length&&gl.getSyncParameter(inFlight[0],gl.SYNC_STATUS)!==gl.UNSIGNALED)gl.deleteSync(inFlight.shift());return inFlight.length>=2&&performance.now()-drawnAt<500}
-function frameSent(){if(window.__step)return;const gl=G.renderer.getContext(),f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)inFlight.push(f);gl.flush();drawnAt=performance.now()}
+// picture freezes for a quarter of a second at a time, so no more than two frames are ever in flight, one when the scene is heavy.
+const inFlight=[];let drawnAt=0,gapAvg=8;function cardBusy(){if(window.__step||!G.renderer)return false;const gl=G.renderer.getContext();while(inFlight.length&&gl.getSyncParameter(inFlight[0],gl.SYNC_STATUS)!==gl.UNSIGNALED)gl.deleteSync(inFlight.shift());return inFlight.length>=(gapAvg>11?1:2)&&performance.now()-drawnAt<500}
+function frameSent(){if(window.__step)return;const gl=G.renderer.getContext(),f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)inFlight.push(f);gl.flush();const n=performance.now();gapAvg+=(Math.min(40,n-drawnAt)-gapAvg)*.04;drawnAt=n}
 function loop(now){requestAnimationFrame(loop);if(cardBusy())return;const raw=Math.min(.25,(now-lt)/1000||.016);lt=now;const dt=Math.min(.05,raw);if(document.hidden)return;
   fpsN++;fpsT+=raw;if(fpsT>=1){const f=fpsN/fpsT;if(opt.fps){const i=G.info();el('fps').hidden=false;el('fps').textContent=`${f.toFixed(0)} FPS · ${i.w}×${i.h}${i.ow?` → ${i.ow}×${i.oh}`:''} · ${i.calls} draws · ${(i.triangles/1e6).toFixed(2)}M`}else el('fps').hidden=true;autoQ(f);fpsN=fpsT=0}
   Feel.tick(dt);const gs=G.grade;gs.redness*=Math.exp(-dt*2.4);G.U.time.value+=dt*(S.paused?.15:1);
