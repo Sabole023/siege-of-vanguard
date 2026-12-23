@@ -1,0 +1,262 @@
+{
+ "human": {
+  "relax": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "relax_shield": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "relax_staff_shield": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "relax_staff": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "relax_bow": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "idle": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.4
+  },
+  "walk": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.0
+  },
+  "run": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.633
+  },
+  "slash": {
+   "loop": false,
+   "hit": 0.39,
+   "dur": 0.933
+  },
+  "slashL": {
+   "loop": false,
+   "hit": 0.34,
+   "dur": 0.867
+  },
+  "idle_spear": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.4
+  },
+  "thrust": {
+   "loop": false,
+   "hit": 0.4,
+   "dur": 0.9
+  },
+  "smash": {
+   "loop": false,
+   "hit": 0.51,
+   "dur": 1.1
+  },
+  "bash": {
+   "loop": false,
+   "hit": 0.36,
+   "dur": 0.867
+  },
+  "idle_bow": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.6
+  },
+  "shoot": {
+   "loop": false,
+   "hit": 0.83,
+   "dur": 1.333
+  },
+  "idle_staff": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.8
+  },
+  "cast": {
+   "loop": false,
+   "hit": 0.72,
+   "dur": 1.333
+  },
+  "hit": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.467
+  },
+  "die": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.4
+  },
+  "cheer": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.6
+  },
+  "inspect": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.6
+  },
+  "_h": 1.855
+ },
+ "goblin": {
+  "idle": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.8
+  },
+  "walk": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.567
+  },
+  "attack": {
+   "loop": false,
+   "hit": 0.43,
+   "dur": 0.933
+  },
+  "idle_bow": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.9
+  },
+  "shoot": {
+   "loop": false,
+   "hit": 0.81,
+   "dur": 1.333
+  },
+  "hit": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.467
+  },
+  "die": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.4
+  },
+  "_h": 1.342
+ },
+ "orc": {
+  "idle": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.6
+  },
+  "walk": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.867
+  },
+  "run": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.6
+  },
+  "attack": {
+   "loop": false,
+   "hit": 0.51,
+   "dur": 1.133
+  },
+  "attack2": {
+   "loop": false,
+   "hit": 0.43,
+   "dur": 1.2
+  },
+  "roar": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.6
+  },
+  "hit": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.467
+  },
+  "die": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.4
+  },
+  "_h": 1.985
+ },
+ "knight": {
+  "idle": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.6
+  },
+  "walk": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.1
+  },
+  "attack": {
+   "loop": false,
+   "hit": 0.5805,
+   "dur": 1.267
+  },
+  "hit": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.467
+  },
+  "die": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.4
+  },
+  "_h": 2.115
+ },
+ "lord": {
+  "idle": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.6
+  },
+  "walk": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.267
+  },
+  "attack": {
+   "loop": false,
+   "hit": 0.99,
+   "dur": 2.0
+  },
+  "sweep": {
+   "loop": false,
+   "hit": 0.9,
+   "dur": 1.8
+  },
+  "roar": {
+   "loop": false,
+   "hit": null,
+   "dur": 2.0
+  },
+  "hit": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.467
+  },
+  "die": {
+   "loop": false,
+   "hit": null,
+   "dur": 2.1
+  },
+  "_h": 1.985
+ }
+}
