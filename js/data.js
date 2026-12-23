@@ -43,6 +43,7 @@ export const TRAITS={
   hawk:{bow:1.3}, steady:{hp:1.28}, quick:{spd:1.16}, fury:{low:1.55}, iron:{def:8}, scholar:{staff:1.3}, brute:{mace:1.3}, lancer:{spear:1.28}, duelist:{sword:1.28}, guard:{shield:1.4}, veteran:{atk:1.1,hp:1.1}, lucky:{crit:.14}
 };
 export const NAMES=['Alden','Bram','Cedric','Doran','Edric','Falk','Garrick','Hale','Ivo','Joren','Kellan','Leoric','Merek','Nolan','Osric','Perrin','Quill','Roderic','Stellan','Tobin','Ulric','Varric','Warin','Yorick'];
+export const NAMES_F=['Aelis','Brenna','Cateline','Dagny','Edith','Freya','Gisla','Hilde','Isolde','Joan','Kendra','Liora','Maerwyn','Nessa','Orla','Petra','Rowena','Sigrid','Thyra','Wynn'];
 export const TYPE_MULT={slash:{light:1.7,brute:1,heavy:.45,boss:1},pierce:{light:.85,brute:1.9,heavy:.65,boss:1.4},blunt:{light:.75,brute:.9,heavy:2.1,boss:1.1},arrow:{light:1.2,brute:1.1,heavy:.5,boss:0.8},magic:{light:1,brute:.85,heavy:1.1,boss:1.1},fist:{light:.8,brute:.7,heavy:.4,boss:0.5}};
 export const PEN={blunt:.6,magic:.5};
 export const FOES={

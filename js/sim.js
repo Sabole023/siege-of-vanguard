@@ -6,11 +6,14 @@ export const pick=(r,w)=>{const e=Object.entries(w);let s=0;for(const[,v]of e)s+
 let UID=1; export const uid=()=>UID++; export const setUid=v=>{UID=Math.max(UID,v)};
 export const item=(id,rank)=>({uid:uid(),id,rank});
 // a look is only cosmetic and never touches the campaign's random stream, so older saves get one too
-export const LOOKS=16;
-// look traits, same order as LOOK in chars.js: hair tone, dye family, bearded, hair style
-const TR=['drbs','wbbr','ly0c','dgbl','ggbm','dybs','lp0l','wgbc','gwbr','drbc','lgbs','dr0m','wybl','gbbc','dbbl','lybr'];
-const near=(a,b)=>{let c=0;const x=TR[a],y=TR[b],w=[3,3,1,1];for(let i=0;i<4;i++)if(x[i]===y[i])c+=w[i];return c*c};
-export function giveLooks(roster){const used=roster.map(u=>u.look).filter(x=>x!==undefined);for(const u of roster)if(u.look===undefined){let k=0;for(const c of u.name)k=(k*31+c.charCodeAt(0))>>>0;let best=0,bc=1e9;for(let i=0;i<LOOKS;i++){const l=(k+i)%LOOKS;let c=used.includes(l)?500:0;for(const o of used)c+=near(l,o);if(c<bc){bc=c;best=l}}u.look=best;used.push(best)}return roster}
+export const LOOKS=28;
+// look traits, same order as LOOK in chars.js: hair tone, dye family, bearded, hair style, face, sex
+const TR=['drbs0m','wbbr1m','gy0c4m','dgbc5m','dbbmcm','dybs2m','lp0l0m','wgbc1m','gwbr4m','drbc3m','dgbsdm','dr0rcm','wybl1m','gbbc4m','dbbl2m','dybm3m','dr0t6f','db0t7f','ww0u8f','dy0u9f','dy0oaf','dp0fbf','gg0f6f','wb0l8f','lt0o7f','dr0t9f','lw0taf','dg0tbf'];
+const near=(a,b)=>{let c=0;const x=TR[a],y=TR[b],w=[2,2,1,1,4,2];for(let i=0;i<6;i++)if(x[i]===y[i])c+=w[i];return c*c};
+export const isF=l=>TR[l]?.[5]==='f';
+const hsh=n=>{let k=7;for(const c of n)k=(k*31+c.charCodeAt(0))>>>0;return k};
+// known soldiers from older saves keep their names, so they only ever get a man's face here
+export function giveLooks(roster,old){const used=roster.map(u=>u.look).filter(x=>x!==undefined);for(const u of roster)if(u.look===undefined){const k=hsh(u.name);let best=0,bc=1e9;for(let i=0;i<LOOKS;i++){const l=(k+i*11)%LOOKS;let c=(used.includes(l)?900:0)+(old&&isF(l)&&!D.NAMES_F.includes(u.name)?1e6:0);for(const o of used)c+=near(l,o);if(c<bc){bc=c;best=l}}u.look=best;used.push(best);if(isF(best)&&!D.NAMES_F.includes(u.name)){const nm=D.NAMES_F.filter(n=>!roster.some(o=>o.name===n));u.name=nm[k%nm.length]||u.name}}return roster}
 export function recruit(r,used=[]){const t=Object.keys(D.TRAITS);const n=D.NAMES.filter(x=>!used.includes(x));return{uid:uid(),name:n[Math.floor(r()*n.length)]||'Rook',trait:t[Math.floor(r()*t.length)],face:Math.floor(r()*3),hands:[null,null],armor:null,helm:null,bonus:{atk:0,hp:0,def:0},wound:0}}
 export function stats(u){
   const h=u.hands, key=D.comboKey(h), c=D.COMBOS[key], T=D.TRAITS[u.trait]||{}, s={hp:100+u.bonus.hp,atk:0,def:2+u.bonus.def,spd:.8,rng:1.05,type:'fist',combo:c.id,key,crit:.05+(T.crit||0),shots:0};
@@ -68,9 +71,9 @@ export class Battle{
   // mid-battle orders: walk a soldier to another cell (or trade places), or fire his weapon skill
   canShift(u,row,col){if(this.state!=='run'||!u.alive)return'cell';if(row<0||row>=D.ROWS||col<0||col>=D.ALLY_COLS||(row===u.row&&col===u.col))return'cell';const o=this.at(row,col);if(u.shiftAt>this.t||u.arrive>0||(o&&o.arrive>0))return'cool';if(this.cmd<D.CMD.shift)return'cmd';return null}
   shift(u,row,col){if(this.canShift(u,row,col))return false;this.cmd-=D.CMD.shift;const o=this.at(row,col),go=(q,r,c)=>{const d=Math.hypot(r-q.row,c-q.col),fx=q.x,fr=q.row;q.row=r;q.col=c;q.x=c;q.arrive=.35+.17*d;q.atkT=-1;q.tgt=null;q.shiftAt=this.t+D.CMD.shiftCd;this.emit('shift',{u:q,fx,fr,T:q.arrive})};const r0=u.row,c0=u.col;if(o)go(o,r0,c0);go(u,row,col);return true}
-  use(u){if(this.state!=='run'||!u.alive||!u.sk||u.en<1||u.arrive>0)return false;u.en=0;u.atkT=-1;u.cd=.7;const T=.38;this.emit('use',{u,k:u.sk,T});this.shots.push({kind:'use',t:T,u,k:u.sk});return true}
+  use(u){if(this.state!=='run'||!u.alive||!u.sk||u.en<1||u.arrive>0)return false;u.en=0;u.atkT=-1;u.cd=.7;const T=.38;this.emit('use',{u,sk:u.sk,T});this.shots.push({kind:'use',t:T,u,k:u.sk});return true}
   useHits(u){const s=u.s,K=D.USK[u.sk];if(!K||!K.r)return[];return this.foes.filter(f=>f.alive&&Math.abs(f.row-u.row)<=K.rows&&f.x-u.x>-.6&&f.x-u.x<=K.r&&f.x<D.COLS+.1)}
-  useHit(s){const u=s.u;if(!u.alive)return;const K=D.USK[s.k],A=u.s.atk;const H=this.useHits(u);this.emit('used',{u,k:s.k,n:H.length});
+  useHit(s){const u=s.u;if(!u.alive)return;const K=D.USK[s.k],A=u.s.atk;const H=this.useHits(u);this.emit('used',{u,sk:s.k,n:H.length});
     if(s.k==='guard'){for(const o of this.units)if(o.alive&&Math.abs(o.row-u.row)<=1&&Math.abs(o.col-u.col)<=1){o.guardT=K.dur;o.hp=Math.min(o.max,o.hp+o.max*K.heal);this.emit('heal',{u:o})}return}
     if(s.k==='barrage'){const L=H.sort((a,b)=>(a.row!==u.row)-(b.row!==u.row)||a.x-b.x);if(!L.length){u.en=.8;return}for(let i=0;i<K.n;i++){const f=L[i%Math.min(L.length,3)];const T=Math.max(.12,(f.x-u.x)*.07)+i*.09;this.shots.push({kind:'arrow',t:T,f,u,dmg:A*K.m});this.emit('shot',{u,f,T,quiet:i>0})}return}
     if(!H.length){u.en=.8;return}
@@ -168,5 +171,5 @@ export class Run{
   goEndless(){this.endless=1;this.newStage()}
   save(){return JSON.stringify({v:2,seed:this.seed,diff:this.diff,rs:this.r.state(),stageI:this.stageI,endless:this.endless,gold:this.gold,lives:this.lives,rep:this.rep,slots:this.slots,roster:this.roster,bag:this.bag,shop:this.shop,pity:this.pity,freeRoll:this.freeRoll,consoled:this.consoled,stars:this.stars,stat:this.stat,uid:UID,lk:2,m5:1})}
   static load(s){const o=JSON.parse(s);if(o.v!==2)return null;const r=Object.create(Run.prototype);Object.assign(r,o);r.r=rng(1);r.r.set(o.rs);setUid(o.uid);if(o.lk!==2)for(const u of r.roster)delete u.look;delete r.lk;// campaigns begun with a four-man line get their fifth soldier, armed
-if(!o.m5)while(r.slots<D.ECON.slots0){r.slots++;const n=recruit(rng((o.seed^0x5a5a)+r.slots),r.roster.map(u=>u.name));n.hands[0]=item(D.ECON.kit[(r.slots-1)%5],0);r.roster.push(n)}delete r.m5;giveLooks(r.roster);r.plan=r.mkPlan();return r}
+if(!o.m5)while(r.slots<D.ECON.slots0){r.slots++;const n=recruit(rng((o.seed^0x5a5a)+r.slots),r.roster.map(u=>u.name));n.hands[0]=item(D.ECON.kit[(r.slots-1)%5],0);r.roster.push(n)}delete r.m5;giveLooks(r.roster,1);r.plan=r.mkPlan();return r}
 }
