@@ -109,6 +109,40 @@
    "dur": 1.417,
    "st": 0.62
   },
+  "idle_axe": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.8
+  },
+  "chop": {
+   "loop": false,
+   "hit": 0.55,
+   "dur": 1.317,
+   "st": 0.46
+  },
+  "reap": {
+   "loop": false,
+   "hit": 0.51,
+   "dur": 1.167,
+   "st": 0.42
+  },
+  "relax_axe": {
+   "loop": true,
+   "hit": null,
+   "dur": 3.6
+  },
+  "vow": {
+   "loop": false,
+   "hit": 0.4,
+   "dur": 1.25,
+   "st": 0.32
+  },
+  "bless": {
+   "loop": false,
+   "hit": 0.38,
+   "dur": 1.25,
+   "st": 0.3
+  },
   "hit": {
    "loop": false,
    "hit": null,
@@ -175,6 +209,48 @@
    "st": 0.7,
    "nock": 0.31
   },
+  "run": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.467
+  },
+  "leap": {
+   "loop": false,
+   "hit": null,
+   "dur": 1.117
+  },
+  "idle_bomb": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.7
+  },
+  "throw": {
+   "loop": false,
+   "hit": 0.7,
+   "dur": 1.45,
+   "st": 0.6
+  },
+  "drum": {
+   "loop": true,
+   "hit": null,
+   "dur": 0.9
+  },
+  "jeer": {
+   "loop": true,
+   "hit": null,
+   "dur": 1.1
+  },
+  "attack2": {
+   "loop": false,
+   "hit": 0.41,
+   "dur": 1.0,
+   "st": 0.34
+  },
+  "hop": {
+   "loop": false,
+   "hit": null,
+   "dur": 0.517
+  },
   "hit": {
    "loop": false,
    "hit": null,
@@ -212,6 +288,12 @@
    "loop": true,
    "hit": null,
    "dur": 0.6
+  },
+  "spin": {
+   "loop": false,
+   "hit": 0.5,
+   "dur": 1.15,
+   "st": 0.36
   },
   "attack": {
    "loop": false,
@@ -268,6 +350,17 @@
    "hit": 0.5805,
    "dur": 1.417,
    "st": 0.46575
+  },
+  "block": {
+   "loop": true,
+   "hit": null,
+   "dur": 2.2
+  },
+  "bash": {
+   "loop": false,
+   "hit": 0.57,
+   "dur": 1.367,
+   "st": 0.48
   },
   "hit": {
    "loop": false,
