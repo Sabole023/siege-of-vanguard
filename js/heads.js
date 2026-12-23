@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import {texU,S} from './gfx.js';
 // tangent-space perturbation straight from uv derivatives; both axes are normalised on their own so uneven unwraps keep their relief
-const PN=`vec3 pnH(vec3 N,vec2 uv,vec2 nm){vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(uv),s1=dFdy(uv);vec3 a=cross(q1,N),b=cross(N,q0);vec3 T=a*s0.x+b*s1.x,B=a*s0.y+b*s1.y;float lt=dot(T,T),lb=dot(B,B);if(lt<=0.||lb<=0.)return N;return normalize(T*inversesqrt(lt)*nm.x+B*inversesqrt(lb)*nm.y+N*sqrt(max(.04,1.-dot(nm,nm))));}`;
+const PN=`vec3 pnH(vec3 N,vec2 uv,vec2 nm){vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(uv),s1=dFdy(uv);vec3 a=cross(q1,N),b=cross(N,q0);vec3 T=a*s0.x+b*s1.x,B=a*s0.y+b*s1.y;float lt=dot(T,T),lb=dot(B,B);if(!(lt>1e-34)||!(lb>1e-34))return N;return normalize(T*inversesqrt(lt)*nm.x+B*inversesqrt(lb)*nm.y+N*sqrt(max(.04,1.-dot(nm,nm))));}`;
+// one broken pixel would be smeared into a white glow by the bloom
+const SAFE='outgoingLight=clamp(outgoingLight,vec3(0.),vec3(12.));\n#include <opaque_fragment>';
 // a shadow edge on skin is not grey: red light has travelled under it
 const SPOT=THREE.ShaderChunk.lights_fragment_begin;
 const redShadow=SPOT.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)|getPointShadow\([^;]*\)) : 1\.0;/g,(m,g)=>`{float sh=(directLight.visible&&receiveShadow)?${g}:1.;directLight.color*=mix(vec3(sh),vec3(pow(sh,.62),pow(sh,.93),sh),SSS_BLEED*.8);}`);
@@ -11,10 +13,12 @@ vWP=(modelMatrix*vec4(transformed,1.)).xyz;`,RIM=`{float fr=pow(1.-saturate(dot(
 export function skinMat(fx){
   const m=new THREE.MeshStandardMaterial({roughness:1,metalness:0});m.userData.u={tFcA:texU.tFcA,tFcN:texU.tFcN,tFcM:texU.tFcM,uDet:{value:1.15},uLay:{value:0},uTone:{value:new THREE.Vector3(1,1,1)},uStub:{value:0},uBrow:{value:.5},uScalp:{value:1},uTop:{value:9},uHair:{value:new THREE.Color(.03,.02,.015)},...fx};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,m.userData.u);
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aC;varying vec4 vC;varying vec2 vT;varying vec3 vWP;varying float vBY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvC=aC;vT=uv;vBY=position.y;').replace('#include <project_vertex>',VW);
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aC;varying vec4 vC_;varying vec2 vT;varying vec3 vWP;varying float vBY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvC_=aC;vT=uv;vBY=position.y;').replace('#include <project_vertex>',VW);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 #define SSS_BLEED 1.
-precision highp sampler2DArray;varying vec4 vC;varying vec2 vT;varying float vBY;uniform sampler2DArray tFcA,tFcN,tFcM;uniform float uDet,uLay,uStub,uBrow,uScalp,uTop;uniform vec3 uTone,uHair;vec3 gNg,gNd,gM;${FXH}${PN}`)
+precision highp sampler2DArray;varying vec4 vC_;
+#define vC saturate(vC_)
+varying vec2 vT;varying float vBY;uniform sampler2DArray tFcA,tFcN,tFcM;uniform float uDet,uLay,uStub,uBrow,uScalp,uTop;uniform vec3 uTone,uHair;vec3 gNg,gNd,gM;${FXH}${PN}`)
     .replace('#include <map_fragment>',`vec3 fu=vec3(vT.x,1.-vT.y,uLay);gM=texture(tFcM,fu).rgb;vec3 al=pow(texture(tFcA,fu).rgb,vec3(2.2))*uTone;float bk=gM.b;float isB=uLay<13.5?step(.735,vT.y):0.;if(uStub>1.2&&isB<.5)bk=max(bk,.86*smoothstep(.10,.40,texture(tFcM,fu,4.).b));float sb=uLay<13.5?bk*mix(uStub,uBrow,isB):0.;al=mix(al,uHair*.8+al*.10,clamp(sb,0.,.9));float sc=vC.w*uScalp*smoothstep(uTop,uTop-.03,vBY);al=mix(al,uHair*.55+al*.05,sc*.88);diffuseColor.rgb=al;${DIS}`)
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(gM.r,.2,1.);')
     .replace('#include <normal_fragment_maps>',`gNg=normal;{vec2 nm=texture(tFcN,vec3(vT.x,1.-vT.y,uLay)).rg*2.-1.;gNd=pnH(normal,vT,nm*uDet);normal=normalize(mix(gNg,gNd,.75));}`)
@@ -32,7 +36,7 @@ void RE_Skin(const in IncidentLight dl,const in vec3 P,const in vec3 N,const in 
 #undef RE_Direct
 #define RE_Direct RE_Skin`)
     .replace('#include <lights_fragment_begin>',redShadow)
-    .replace('#include <aomap_fragment>',`float gA=vC.x;vec3 ga=pow(vec3(gA),vec3(.72,1.,1.08));reflectedLight.indirectDiffuse*=ga*mix(.8,1.,gM.g);reflectedLight.indirectSpecular*=saturate(pow(saturate(dot(gNd,geometryViewDir))+gA,2.)-1.+gA)*mix(.35,1.,gM.g);reflectedLight.directDiffuse*=mix(vec3(1.),ga,.35);reflectedLight.directSpecular*=mix(.4,1.,smoothstep(.15,.7,gA));${RIM.replace('RIMK','.8')}`).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx;')};
+    .replace('#include <aomap_fragment>',`float gA=vC.x;vec3 ga=pow(vec3(gA),vec3(.72,1.,1.08));reflectedLight.indirectDiffuse*=ga*mix(.8,1.,gM.g);reflectedLight.indirectSpecular*=saturate(pow(saturate(dot(gNd,geometryViewDir))+gA,2.)-1.+gA)*mix(.35,1.,gM.g);reflectedLight.directDiffuse*=mix(vec3(1.),ga,.35);reflectedLight.directSpecular*=mix(.4,1.,smoothstep(.15,.7,gA));${RIM.replace('RIMK','.8')}`).replace('#include <opaque_fragment>',SAFE).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx;')};
   m.defines={...m.defines,SKIN_SH:1};m.customProgramCacheKey=()=>'skinT';return m}
 export function eyeMat(o={},fx){const m=new THREE.MeshStandardMaterial({roughness:1,metalness:0});m.userData.u={uIris:{value:new THREE.Color(o.iris||0x5b6a5a)},uInv:{value:new THREE.Matrix3()},uPup:{value:.34},uSeed:{value:o.seed||0},...fx};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,m.userData.u);
@@ -46,7 +50,7 @@ vec3 vv=normalize(vL-vEL);vec3 nn=normalize(vec3(p.xy*1.55,p.z));float inC=smoot
 vec3 rf=refract(vv,nn,1./1.336);float zI=.90;vec2 q=p.xy+rf.xy*((zI-p.z)/min(rf.z,-.05));float r=length(q)/RI,a=atan(q.y,q.x);
 float f1=vn2(vec2(a*22.,r*3.)),f2=vn2(vec2(a*52.+3.,r*5.)),f3=vn2(vec2(a*8.,r*7.+9.));float fib=pow(f1*.55+f2*.45,1.3);
 vec3 ic=uIris*(.30+1.55*fib)*(1.+.35*(f3-.5));ic=mix(ic,vec3(.36,.20,.085)*(.45+1.2*fib),smoothstep(.64,.40,r)*.70);ic*=mix(1.,.22,smoothstep(.80,1.0,r));float pup=smoothstep(uPup+.045,uPup-.02,r+.02*(f2-.5));ic*=1.-.985*pup;
-float vein=pow(1.-abs(vn2(vec2(p.y*17.+p.x*3.,abs(p.x)*5.))*2.-1.),14.)*smoothstep(.46,.95,abs(p.x));float ve2=pow(1.-abs(vn2(vec2(p.y*39.+p.x*7.,abs(p.x)*11.+4.))*2.-1.),10.)*smoothstep(.55,1.,abs(p.x));
+float vein=pow(saturate(1.-abs(vn2(vec2(p.y*17.+p.x*3.,abs(p.x)*5.))*2.-1.)),14.)*smoothstep(.46,.95,abs(p.x));float ve2=pow(saturate(1.-abs(vn2(vec2(p.y*39.+p.x*7.,abs(p.x)*11.+4.))*2.-1.)),10.)*smoothstep(.55,1.,abs(p.x));
 vec3 sc=vec3(.60,.545,.49)*(.92+.12*vn2(p.xy*9.));sc=mix(sc,vec3(.52,.21,.16),clamp(vein*.42+ve2*.25,0.,.6));sc=mix(sc,vec3(.50,.28,.22),smoothstep(.55,1.,abs(p.x))*.38);sc*=mix(vec3(.42,.46,.52),vec3(1.),smoothstep(RI*.98,RI*1.22,th));
 gIr=inC;diffuseColor.rgb=mix(sc,ic,inC);${DIS}gIN=normalize(vec3(-q*.75/RI*.8,1.));`)
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.17,.075,gIr);')
@@ -56,15 +60,17 @@ vec3 gIv2;void RE_Eye(const in IncidentLight dl,const in vec3 P,const in vec3 N,
 #undef RE_Direct
 #define RE_Direct RE_Eye`)
     .replace('#include <lights_fragment_begin>','gIv2=gIv;\n'+redShadow)
-    .replace('#include <aomap_fragment>',`float up=smoothstep(.40,.02,p.y+abs(p.x)*.10),dn=smoothstep(-.52,-.16,p.y);float oc=mix(.16,1.,up)*mix(.45,1.,dn)*mix(1.,.55,smoothstep(.55,.95,abs(p.x)));reflectedLight.directDiffuse*=oc;reflectedLight.indirectDiffuse*=oc*.9;reflectedLight.indirectSpecular*=mix(.15,1.25,oc*oc);reflectedLight.directSpecular*=smoothstep(.12,.45,oc);`).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx;')};
+    .replace('#include <aomap_fragment>',`float up=smoothstep(.40,.02,p.y+abs(p.x)*.10),dn=smoothstep(-.52,-.16,p.y);float oc=mix(.16,1.,up)*mix(.45,1.,dn)*mix(1.,.55,smoothstep(.55,.95,abs(p.x)));reflectedLight.directDiffuse*=oc;reflectedLight.indirectDiffuse*=oc*.9;reflectedLight.indirectSpecular*=mix(.15,1.25,oc*oc);reflectedLight.directSpecular*=smoothstep(.12,.45,oc);`).replace('#include <opaque_fragment>',SAFE).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx;')};
   m.customProgramCacheKey=()=>'eyeT';return m}
 // hair: two shifted highlights along the strand, light bleeding through, dark between the layers
 export function hairMats(t,o={},fx){const mk=(blend)=>{const m=new THREE.MeshStandardMaterial({roughness:1,metalness:0,side:THREE.DoubleSide,transparent:blend,depthWrite:!blend});m.userData.u={tH:{value:t},uRoot:{value:new THREE.Color(...(o.root||[.030,.019,.012]))},uTip:{value:new THREE.Color(...(o.tip||[.115,.070,.040]))},uGrey:{value:o.grey??.10},uCut:{value:o.cut??.42},uFat:{value:o.fat??.34},uSoft:{value:o.soft??.16},uGain:{value:o.gain??1.7},...fx};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,m.userData.u);
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aC;attribute vec3 aT;varying vec2 vC,vH;varying vec3 vTg,vWP;varying float vR;').replace('#include <begin_vertex>','#include <begin_vertex>\nvC=aC.xy;vH=uv;vR=aC.z;\n#ifdef USE_SKINNING\nvTg=normalize(normalMatrix*(skinMatrix*vec4(aT,0.)).xyz);\n#else\nvTg=normalize(normalMatrix*aT);\n#endif\n').replace('#include <project_vertex>',VW);
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aC;attribute vec3 aT;varying vec2 vC_,vH;varying vec3 vTg,vWP;varying float vR;').replace('#include <begin_vertex>','#include <begin_vertex>\nvC_=aC.xy;vH=uv;vR=aC.z;\n#ifdef USE_SKINNING\nvTg=normalize(normalMatrix*(skinMatrix*vec4(aT,0.)).xyz);\n#else\nvTg=normalize(normalMatrix*aT);\n#endif\n').replace('#include <project_vertex>',VW);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 #define SSS_BLEED .35
-${FXH}varying vec2 vC,vH;varying vec3 vTg;varying float vR;uniform sampler2D tH;uniform vec3 uRoot,uTip;uniform float uGrey,uCut,uFat,uSoft,uGain;vec4 gH;vec3 gT;`)
+${FXH}varying vec2 vC_,vH;
+#define vC saturate(vC_)
+varying vec3 vTg;varying float vR;uniform sampler2D tH;uniform vec3 uRoot,uTip;uniform float uGrey,uCut,uFat,uSoft,uGain;vec4 gH;vec3 gT;`)
     .replace('#include <map_fragment>',`gH=texture2D(tH,vH);float al=gH.g;vec2 dx=dFdx(vH*vec2(2048.,1024.)),dy=dFdy(vH*vec2(2048.,1024.));float ld=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.));al=min(1.,al*(1.+ld*uFat));al*=smoothstep(1.02,.86,vR)*smoothstep(0.,uSoft,vR+(gH.r-.5)*uSoft);
 ${blend?'if(al<.02)discard;diffuseColor.a=min(1.,al*uGain);':'if(al<uCut)discard;'}
 float id=fract(gH.r+vC.y*7.13);vec3 hc=mix(uRoot,uTip,smoothstep(.05,.95,vR)*.75+.25*id);hc*=.62+.76*id;hc=mix(hc,vec3(.23,.215,.20)*(.6+.6*id),smoothstep(1.-uGrey*1.6,1.,fract(vC.y*13.7)*.6+gH.r*.4)*.7);diffuseColor.rgb=hc*mix(.42,1.,gH.b)*mix(.35,1.,vC.x);${DIS}`)
@@ -78,7 +84,7 @@ float bk=pow(saturate(dot(-V_,L)),5.);o.directDiffuse+=dl.color*bk*sqrt(max(0.,1
 #undef RE_Direct
 #define RE_Direct RE_Hair`)
     .replace('#include <lights_fragment_begin>',redShadow)
-    .replace('#include <aomap_fragment>',`reflectedLight.indirectDiffuse*=vC.x*.85;reflectedLight.indirectSpecular*=vC.x*vC.x*.16*gH.b;${RIM.replace('RIMK','.45')}`).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx*.6;')};
+    .replace('#include <aomap_fragment>',`reflectedLight.indirectDiffuse*=vC.x*.85;reflectedLight.indirectSpecular*=vC.x*vC.x*.16*gH.b;${RIM.replace('RIMK','.45')}`).replace('#include <opaque_fragment>',SAFE).replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gFx*.6;')};
   m.customProgramCacheKey=()=>'hairT'+(blend?1:0);return m};return[mk(false),mk(true)]}
 
 // ------------------------------------------------ the packed meshes
