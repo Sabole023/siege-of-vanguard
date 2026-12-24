@@ -176,8 +176,9 @@ vec3 b=F(0,-1),d=F(-1,0),e=F(0,0),f=F(1,0),h=F(0,1);vec3 mn=min(min(b,d),min(f,h
 }
 export let viewW=1,viewH=1;let OW=0,OH=0;
 export const UP=[1,.77,.67,.5];         // share of the screen that is really rendered: off, quality, balanced, performance
+export const dyn={k:1};                 // passing drop in sharpness while the card is busy. Never saved, never part of the player's settings
 export function resize(w,h,dpr){
-  const s=S.scale*Math.min(dpr,S.aa==='msaa'?1.5:1.25);viewW=w;viewH=h;W=Math.max(2,Math.round(w*s));H=Math.max(2,Math.round(h*s));renderer.setPixelRatio(1);const ur=UP[S.up||0];if(ur<1){OW=W;OH=H;W=Math.max(2,Math.round(W*ur));H=Math.max(2,Math.round(H*ur))}else OW=OH=0;renderer.setSize(OW||W,OH||H,false);
+  const s=S.scale*dyn.k*Math.min(dpr,S.aa==='msaa'?1.5:1.25);viewW=w;viewH=h;W=Math.max(2,Math.round(w*s));H=Math.max(2,Math.round(h*s));renderer.setPixelRatio(1);const ur=UP[S.up||0];if(ur<1){OW=W;OH=H;W=Math.max(2,Math.round(W*ur));H=Math.max(2,Math.round(H*ur))}else OW=OH=0;renderer.setSize(OW||W,OH||H,false);
   for(const k in RTs){const r=RTs[k];Array.isArray(r)?r.forEach(x=>x.dispose()):r.dispose?.()}RTs={};
   const dt=new THREE.DepthTexture(W,H,THREE.UnsignedIntType);dt.format=THREE.DepthFormat;dt.minFilter=dt.magFilter=THREE.NearestFilter;
   RTs.scene=rt(W,H,{depthBuffer:true,samples:S.aa==='msaa'?Math.min(4,caps.msaa||4):0,depthTexture:dt,generateMipmaps:false});

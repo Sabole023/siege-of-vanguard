@@ -75,7 +75,7 @@ export const endlessStage=n=>({id:'∞ '+(n+1),map:3,mood:['dawn','clear','overc
 // every stage from 1-2 on rolls a theme, so scouting changes what is worth buying
 export const THEMES={swarm:{creep:2.2,slinger:.6,berserker:.35,knight:.3},rage:{creep:.7,slinger:.6,berserker:3.6,knight:.3},iron:{creep:.7,slinger:.6,berserker:.35,knight:4.2},volley:{creep:.8,slinger:4,berserker:.6,knight:.6}};
 // s = enemy health and damage, n = how many come in each stage
-export const DIFF={easy:{s:.84,n:[.8,.8,.85,.9,.95,1,1]},normal:{s:1,n:[1,1,1,1,1,1,1]},hard:{s:1.2,n:[1.6,1.5,1.25,1.05,1,1,1]}};
+export const DIFF={easy:{s:.95,n:[.8,.8,.85,.9,.95,1,1]},normal:{s:1.22,n:[1,1,1,1,1,1,1]},hard:{s:1.55,n:[1.6,1.5,1.25,1.05,1,1,1]}};
 export const STAR=[50,80];                         // gate health left for 2 and 3 stars
 export const PACK=[80,15,5];                       // how many arrive together: 1, 2, 3
 export const ODDS=[[60,20,10,7,3],[50,25,13,8,4],[40,28,17,10,5],[30,30,21,12,7],[20,28,26,16,10]];
@@ -83,15 +83,19 @@ export const REP_LEVELS=[0,25,60,105,160];
 // swords for hire: fixed kit, no upgrades, paid in gold, gone when the battle they fought in is over
 export const MERCS={guard:{hands:['shield','sword'],armor:'gambeson',helm:'kettle',k:1},pike:{hands:['spear'],armor:'gambeson',helm:'kettle',k:.95},ram:{hands:['mace'],armor:'leather',helm:'barbute',k:1},blade:{hands:['sword','sword'],armor:'leather',helm:'hood',k:1.05},archer:{hands:['bow'],armor:'leather',helm:'hood',k:1.15},hedge:{hands:['staff'],armor:'robe',helm:'magehood',k:1.25}};
 export const HIRE={offers:4,price:[30,36,44,52,60,68,74],step:.18,rank:[0,1,1,1,2,2,2],mul:[1,.95,1.05,1.15,1.05,1.12,1.15],reserve:4};
-// back from the dead costs twice what the soldier is worth in gold
-export const REVIVE={per:7,k:2};
+// back from the dead: gold per point of command the soldier is worth, and always clearly cheaper than the cheapest sword for hire
+export const REVIVE={per:7,cap:.7};
+// field promotion: command buys rank for this battle. cost per step, then what each step adds
+export const DRILL={cost:[5,6,7],atk:.11,hp:.11,heal:.25,en:.35};
+// a melee soldier with nobody in his own lane steps aside to strike at whoever walks past in the next one
+export const SIDE={m:.5,r:1.2};
 export const ECON={start:110,lives:3,reroll:8,slots0:5,kit:['sword','spear','mace','sword','spear'],win:52,winStep:9,gateBonus:26,lose:.4};
 // open = share of a soldier's command price while the lines are being drawn up; from the first wave on the full price is back
 export const CMD={open:.4,start:8,max:14,regen:.33,refund:.5,redeploy:7,shift:2,shiftCd:6};
 export const SKILLS={volley:{cost:5,cd:15,dmg:62},rally:{cost:4,cd:22,spd:1.38,dur:7,heal:.16}};
 // weapon skills: r = reach in cells, rows = lanes above and below, m = damage multiplier
 // aim: 'point' = the player picks a spot on the field, 'ally' = picks a comrade
-export const USK={gain:.040,idle:.016,whirl:{r:1.7,rows:1,m:1.35,side:.6},lunge:{r:3.4,rows:0,m:1.5,push:.7},crush:{r:1.6,rows:1,m:1,stun:1.3,side:.6},barrage:{aim:'point',r:8.4,rows:1,rad:1.45,m:.72,n:5},frost:{aim:'point',r:6.6,rows:1,rad:1.35,m:1.05,slow:.5,dur:3.2,side:.75},guard:{dur:4.5,cut:.5,heal:.10},bless:{aim:'point',own:1,r:4,rows:1,rad:1.35,m:4.2},blood:{aim:'ally',take:.38,dur:9,atk:.45,per:.0045,spd:1.25}};
+export const USK={gain:.040,idle:.016,leap:2.7,whirl:{r:1.7,rows:1,m:1.35,side:.6},lunge:{r:3.4,rows:0,m:1.5,push:.7},crush:{r:1.6,rows:1,m:1,stun:1.3,side:.6},barrage:{aim:'point',r:8.4,rows:1,rad:1.45,m:.72,n:5},frost:{aim:'point',r:6.6,rows:1,rad:1.35,m:1.05,slow:.5,dur:3.2,side:.75},guard:{dur:4.5,cut:.5,heal:.10},bless:{aim:'point',own:1,r:4,rows:1,rad:1.35,m:4.2},blood:{aim:'ally',take:.38,dur:9,atk:.45,per:.0045,spd:1.25}};
 export const BLOCK=.35;                            // share of a blow that gets through a raised tower shield
 export const BLAST=[.55,.42];                       // staff blast: neighbours in the same lane, next lane
 export const PREP_TIME=[100,85,85,80,80,75,90];

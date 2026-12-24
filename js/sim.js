@@ -57,7 +57,7 @@ export const skillOf=s=>s.key==='none'?null:s.key==='bow'?'barrage':s.key==='sta
 export const openCost=c=>Math.max(1,Math.ceil(c*D.CMD.open));
 const reach=(s,f)=>f.F.ranged?s.rng:Math.max(s.rng,f.F.rng+.08);
 export class Battle{
-  constructor(stage,plan,opt={}){this.stage=stage;this.plan=plan;this.r=rng(opt.seed||1);this.t=0;this.units=[];this.foes=[];this.ev=[];this.shots=[];this.gate=opt.gateMax||100;this.gateMax=this.gate;this.cmd=D.CMD.start;this.paid=new Set();this.revived={};this.wave=-1;this.waveT=0;this.queue=[];this.state='setup';this.kills=0;this.gold=0;this.cool={volley:0,rally:0};this.rallyT=0;this.redeploy={};this.down=new Set();this.dealt={};this.healed={};this.nextIn=0;this.heat=1}
+  constructor(stage,plan,opt={}){this.stage=stage;this.plan=plan;this.r=rng(opt.seed||1);this.t=0;this.units=[];this.foes=[];this.ev=[];this.shots=[];this.gate=opt.gateMax||100;this.gateMax=this.gate;this.cmd=D.CMD.start;this.revived={};this.wave=-1;this.waveT=0;this.queue=[];this.state='setup';this.kills=0;this.gold=0;this.cool={volley:0,rally:0};this.rallyT=0;this.redeploy={};this.down=new Set();this.dealt={};this.healed={};this.nextIn=0;this.heat=1;this.sword=opt.sword||1e9}
   emit(k,o){this.ev.push(Object.assign({k},o))}
   start(){if(this.state==='setup'){this.state='run';this.nextWave()}}
   nextWave(){this.wave++;this.waveT=0;this.queue=this.plan.waves[this.wave].slice();this.emit('wave',{n:this.wave})}
@@ -66,14 +66,18 @@ export class Battle{
     if(!q.length){wv=live?w+1:0;const W=this.plan.waves[wv];if(!W)return null;q=W.filter(s=>s.lane===row);if(!q.length)return null;if(live){const any=this.foes.some(f=>f.alive);wait=this.queue.length||any?Math.max(0,(this.lastQ??this.plan.waves[w].at(-1).t)+16-this.waveT):Math.max(0,this.gap??2.2);return{key:wv+'_'+q.length,eta:wait+q[0].t,type:q[0].type,n:q.length}}return{key:'0_'+q.length,eta:q[0].t,type:q[0].type,n:q.length}}
     return{key:wv+'_'+q.length,eta:Math.max(0,q[0].t-this.waveT),type:q[0].type,n:q.length}}
   at(row,col){return this.units.find(u=>u.alive&&u.row===row&&u.col===col)}
-  // what it takes to field somebody now: hired swords and the revived have been paid for in gold
-  price(npc,s=stats(npc)){return npc.merc||this.paid.has(npc.uid)?0:this.state==='setup'?openCost(s.cost):s.cost}
+  // what it takes to field somebody now: hired swords have been paid for in gold
+  price(npc,s=stats(npc)){return npc.merc?0:this.state==='setup'?openCost(s.cost):s.cost}
   canPlace(npc,row,col){const s=stats(npc);if(row<0||row>=D.ROWS||col<0||col>=D.ALLY_COLS)return'cell';if(this.at(row,col))return'busy';if(this.units.some(u=>u.alive&&u.npc===npc))return'used';if(this.down.has(npc.uid))return'down';if((this.redeploy[npc.uid]||0)>this.t)return'cool';if(this.cmd+1e-6<this.price(npc,s))return'cmd';return null}
   place(npc,row,col){if(this.canPlace(npc,row,col))return null;const s=stats(npc),pay=this.price(npc,s);this.cmd-=pay;const u={pay,id:uid(),side:0,npc,s,row,col,x:col,hp:s.hp,max:s.hp,alive:true,cd:.35,atkT:-1,stun:0,slowT:0,combo:0,tgt:null,cost:s.cost,hitT:0,sk:skillOf(s),en:.35,guardT:0,rageT:0,rage:1,shiftAt:0,arrive:this.state==='run'?.7:0};this.units.push(u);if(npc.merc)npc.used=1;this.emit('place',{u});return u}
-  retreat(u){if(!u.alive)return;u.alive=false;u.left=true;const f=u.hp/u.max;if(this.state==='setup'){this.cmd+=u.pay;if(u.npc.merc)u.npc.used=0}else this.cmd=Math.min(D.CMD.max,this.cmd+Math.floor((u.npc.merc||this.paid.has(u.npc.uid)?0:u.cost)*D.CMD.refund*(.4+.6*f)+.001));if(this.state!=='setup')this.redeploy[u.npc.uid]=this.t+D.CMD.redeploy;this.emit('retreat',{u});this.units=this.units.filter(x=>x!==u)}
-  // the fallen come back for gold: twice what they are worth, and they may take the field again at once
-  reviveCost(npc){return D.REVIVE.k*D.REVIVE.per*stats({...npc,wound:0}).cost}
-  revive(npc){if(!this.down.has(npc.uid)||npc.merc)return false;this.down.delete(npc.uid);this.paid.add(npc.uid);delete this.redeploy[npc.uid];this.emit('revive',{npc});return true}
+  retreat(u){if(!u.alive)return;u.alive=false;u.left=true;const f=u.hp/u.max;if(this.state==='setup'){this.cmd+=u.pay;if(u.npc.merc)u.npc.used=0}else this.cmd=Math.min(D.CMD.max,this.cmd+Math.floor((u.npc.merc?0:u.cost)*D.CMD.refund*(.4+.6*f)+.001));if(this.state!=='setup')this.redeploy[u.npc.uid]=this.t+D.CMD.redeploy;this.emit('retreat',{u});this.units=this.units.filter(x=>x!==u)}
+  // the fallen come back for gold, never dearer than a share of what a hired sword costs. Taking the field again costs command as usual
+  reviveCost(npc){return Math.max(1,Math.min(D.REVIVE.per*stats({...npc,wound:0}).cost,Math.floor(this.sword*D.REVIVE.cap)))}
+  // promote a soldier on the field: stronger until he falls or the battle ends
+  drillCost(u){return D.DRILL.cost[u.lv||0]}
+  canDrill(u){if(this.state!=='run'||!u?.alive||u.arrive>0)return'cell';const c=this.drillCost(u);if(c===undefined)return'max';return this.cmd<c?'cmd':null}
+  drill(u){if(this.canDrill(u))return false;const K=D.DRILL;this.cmd-=this.drillCost(u);u.lv=(u.lv||0)+1;const b=u.base||(u.base={atk:u.s.atk,max:u.max,heal:u.s.heal});u.s.atk=b.atk*(1+K.atk*u.lv);if(b.heal)u.s.heal=b.heal*(1+K.atk*u.lv);const m=Math.round(b.max*(1+K.hp*u.lv));u.hp+=m-u.max;u.max=u.s.hp=m;this.emit('drill',{u,lv:u.lv});this.heal(u,m*K.heal,null);if(u.sk)u.en=Math.min(1,u.en+K.en);return true}
+  revive(npc){if(!this.down.has(npc.uid)||npc.merc)return false;this.down.delete(npc.uid);delete this.redeploy[npc.uid];this.emit('revive',{npc});return true}
   move(u,row,col){if(this.state!=='setup'||row<0||row>=D.ROWS||col<0||col>=D.ALLY_COLS)return false;const o=this.at(row,col);if(o&&o!==u){o.row=u.row;o.col=u.col;o.x=o.col;this.emit('move',{u:o})}u.row=row;u.col=col;u.x=col;this.emit('move',{u});return true}
   // mid-battle orders: walk a soldier to another cell (or trade places), or fire his weapon skill
   canShift(u,row,col){if(this.state!=='run'||!u.alive)return'cell';if(row<0||row>=D.ROWS||col<0||col>=D.ALLY_COLS||(row===u.row&&col===u.col))return'cell';const o=this.at(row,col);if(u.shiftAt>this.t||u.arrive>0||(o&&o.arrive>0))return'cool';if(this.cmd<D.CMD.shift)return'cmd';return null}
@@ -86,6 +90,10 @@ export class Battle{
   bestAim(u){const K=D.USK[u.sk];if(K.aim==='ally'){let b=null;for(const o of this.units)if(o.alive&&o!==u&&o.hp>o.max*.3&&(!b||o.hp>b.hp))b=o;return b?{ally:b}:null}
     if(K.own){let b=null,bv=.5;for(let r=0;r<D.ROWS;r++)for(let c=0;c<D.ALLY_COLS;c++){let v=0;for(const o of this.units)if(o.alive&&Math.abs(o.row-r)<=K.rows&&Math.abs(o.x-c)<=K.rad)v+=Math.min(o.max-o.hp,u.s.heal*K.m);if(v>bv){bv=v;b={row:r,x:c}}}return b}
     let b=null,bv=0;for(const f of this.foes){if(!f.alive||f.x>D.COLS+.1)continue;const t=this.aimAt(u,f.row,f.x-.2),v=this.skillPlan(u,t).hits.reduce((a,h)=>a+Math.min(h.d,h.f.hp),0);if(v>bv){bv=v;b=t}}return b}
+  // close-quarters skills carry their user to the enemy: from where he stands if anybody is in reach, else a short dash within one lane
+  dash(u){const K=D.USK[u.sk];if(!K||K.aim||u.sk==='guard')return null;const here={row:u.row,x:u.x,home:1};if(this.skillPlan(u,here).hits.length)return here;let b=null,bv=0;for(const f of this.foes){if(!f.alive||f.jump||f.x>D.COLS-.3||Math.abs(f.row-u.row)>1||f.x-u.x<-.6||f.x-u.x>D.USK.leap+.9)continue;const t={row:f.row,x:Math.max(u.x-.6,Math.min(u.x+D.USK.leap,f.x-.85))},v=this.skillPlan(u,t).hits.reduce((a,h)=>a+Math.min(h.d,h.f.hp),0);if(v>bv){bv=v;b=t}}return b}
+  // hold the blow until somebody comes within reach
+  arm(u){if(!u.alive||!u.sk||u.en<1)return false;u.wait=u.wait?0:1;return true}
   // everything a skill would touch if it were used now: enemies with the health they would lose, allies with what they would gain
   skillPlan(u,tg){const k=u.sk,K=D.USK[k],A=u.s.atk*this.pow(u),L=this.foes.filter(f=>f.alive&&!f.jump&&f.x<D.COLS+.1);const hits=[],allies=[];
     if(k==='guard'){for(const o of this.units)if(o.alive&&Math.abs(o.row-u.row)<=1&&Math.abs(o.col-u.col)<=1)allies.push({u:o,d:Math.min(o.max-o.hp,o.max*K.heal)});return{hits,allies,area:{row:u.row,x:u.x,rad:1.4,rows:1}}}
@@ -94,11 +102,11 @@ export class Battle{
       const H=L.filter(f=>Math.abs(f.row-t.row)<=K.rows&&Math.abs(f.x-t.x)<=K.rad).sort((a,b)=>Math.hypot(a.row-t.row,a.x-t.x)-Math.hypot(b.row-t.row,b.x-t.x));
       if(k==='barrage'){const m=Math.min(H.length,3);for(let i=0;i<m;i++){const n=Math.floor(K.n/m)+(i<K.n%m?1:0);hits.push({f:H[i],n,d:n*this.est(H[i],A*K.m,'arrow')})}}
       else for(const f of H)hits.push({f,n:1,d:this.est(f,A*K.m*(f.row===t.row?1:K.side),u.s.type,0)});return{hits,allies,area:{row:t.row,x:t.x,rad:K.rad,rows:K.rows}}}
-    for(const f of L)if(Math.abs(f.row-u.row)<=K.rows&&f.x-u.x>-.6&&f.x-u.x<=K.r)hits.push({f,n:1,d:this.est(f,A*K.m*(f.row===u.row?1:K.side||1),u.s.type)});
-    return{hits,allies,area:{row:u.row,x:u.x+K.r/2-.2,rad:K.r/2+.2,rows:K.rows}}}
+    const o=tg||{row:u.row,x:u.x};for(const f of L)if(Math.abs(f.row-o.row)<=K.rows&&f.x-o.x>-.6&&f.x-o.x<=K.r)hits.push({f,n:1,d:this.est(f,A*K.m*(f.row===o.row?1:K.side||1),u.s.type)});
+    return{hits,allies,area:{row:o.row,x:o.x+K.r/2-.2,rad:K.r/2+.2,rows:K.rows}}}
   pow(u){return(u.rageT>0?u.rage:1)*(u.s.low&&u.hp<u.max*.5?u.s.low:1)}
-  use(u,tg){if(this.state!=='run'||!u.alive||!u.sk||u.en<1||u.arrive>0)return false;const K=D.USK[u.sk];if(K.aim){tg=tg||this.bestAim(u);if(!tg)return false;if(K.aim==='ally'){if(!tg.ally?.alive||tg.ally===u)return false}else tg=this.aimAt(u,tg.row,tg.x)}u.en=0;u.atkT=-1;u.cd=.7;const T=.38;this.emit('use',{u,sk:u.sk,T,tg});this.shots.push({kind:'use',t:T,u,k:u.sk,tg});return true}
-  useHits(u,tg){return this.skillPlan(u,tg||(D.USK[u.sk].aim==='point'?this.bestAim(u)||undefined:undefined)).hits.map(h=>h.f)}
+  use(u,tg){if(this.state!=='run'||!u.alive||!u.sk||u.en<1||u.arrive>0)return false;const K=D.USK[u.sk];if(K.aim){tg=tg||this.bestAim(u);if(!tg)return false;if(K.aim==='ally'){if(!tg.ally?.alive||tg.ally===u)return false}else tg=this.aimAt(u,tg.row,tg.x)}else if(u.sk!=='guard'){tg=this.dash(u);if(!tg)return false}u.wait=0;u.en=0;u.atkT=-1;u.cd=.7;const T=.38;this.emit('use',{u,sk:u.sk,T,tg});this.shots.push({kind:'use',t:T,u,k:u.sk,tg});return true}
+  useHits(u,tg){return this.skillPlan(u,tg||(D.USK[u.sk].aim==='point'?this.bestAim(u):this.dash(u))||undefined).hits.map(h=>h.f)}
   heal(o,d,src){if(!o.alive||d<=0)return 0;const q=Math.min(o.max-o.hp,d);o.hp+=q;if(src?.npc)this.healed[src.npc.uid]=(this.healed[src.npc.uid]||0)+q;this.emit('heal',{u:o,d:q,src});return q}
   useHit(s){const u=s.u;if(!u.alive)return;const K=D.USK[s.k],A=u.s.atk*this.pow(u),P=this.skillPlan(u,s.tg);this.emit('used',{u,sk:s.k,n:P.hits.length,tg:s.tg});
     if(s.k==='guard'){for(const{u:o}of P.allies){o.guardT=K.dur;this.heal(o,o.max*K.heal,u)}return}
@@ -106,14 +114,15 @@ export class Battle{
     if(s.k==='blood'){const o=s.tg.ally;if(!o.alive){u.en=.8;return}const q=o.hp*K.take;o.hp-=q;u.hp=Math.min(u.max,u.hp+q*.5);u.rage=1+K.atk+Math.min(.8,q*K.per);u.rageT=K.dur;this.emit('blood',{u,o,d:q,rage:u.rage});return}
     if(!P.hits.length){u.en=.8;return}
     if(s.k==='barrage'){let i=0;const L=P.hits.map(h=>({...h}));while(L.some(h=>h.n>0))for(const h of L)if(h.n>0){h.n--;const T=Math.max(.12,(h.f.x-u.x)*.07)+i*.09;this.shots.push({kind:'arrow',t:T,f:h.f,u,dmg:A*K.m});this.emit('shot',{u,f:h.f,T,quiet:i>0});i++}return}
-    const r0=s.k==='frost'?s.tg.row:u.row;
+    const r0=s.tg?.row??u.row;
     for(const{f}of P.hits){const boss=f.F.boss;if(s.k==='crush'){f.block=0;if(!boss){f.stun=Math.max(f.stun,K.stun);this.emit('stun',{f})}}if(s.k==='frost'){f.slow=Math.max(f.slow||0,boss?.3:K.slow);f.slowT=K.dur}if(s.k==='lunge'&&!boss){f.x=Math.min(D.COLS,f.x+K.push);f.charge=0;f.atkT=-1;f.cd=.3}this.dmgTo(f,A*K.m*(f.row===r0?1:K.side||1),u.s.type,u,{big:1,brace:s.k==='frost'?0:undefined})}}
   skill(k,row,col){const S=D.SKILLS[k];if(this.state!=='run'||this.cmd<S.cost||this.cool[k]>0)return false;this.cmd-=S.cost;this.cool[k]=S.cd;if(k==='rally'){this.rallyT=S.dur;for(const u of this.units)if(u.alive){this.heal(u,u.max*S.heal)}this.emit('rally',{})}else{this.emit('volley',{row,col});for(let i=0;i<4;i++)this.shots.push({kind:'volley',t:.85+i*.28,row,col,dmg:S.dmg/4*(1+.05*(this.stage.budget/10))})}return true}
   spawn(q){const F=D.FOES[q.type],m=this.plan.scale||1;const f={id:uid(),side:1,type:q.type,F,row:q.lane,x:D.COLS+.2+(q.dx||0),hp:F.hp*m,max:F.hp*m,atk:F.atk*(1+(m-1)*.6),def:F.def,alive:true,cd:.2,atkT:-1,stun:0,slowT:0,slow:0,charge:F.charge?1:0,hitT:0,born:this.t,phase:0,leap:F.leap?1:0,blockT:F.cls==='heavy'?3+this.r()*3:0,block:0,holdT:F.holdT||0,n:0};this.foes.push(f);this.emit('spawn',{f});return f}
   dmgTo(f,raw,type,src,o={}){if(!f.alive)return 0;const def=Math.max(0,f.def-(f.shred||0))*(1-(D.PEN[type]||0));let d=raw*this.heat*(D.TYPE_MULT[type]?.[f.F.cls]??1)*60/(60+def);if(type==='pierce'&&f.charge&&o.brace!==0)d*=1.35;let blk=0;if(f.block>0){if(type==='blunt'){f.block=0;if(!f.F.boss)f.stun=Math.max(f.stun,.5);this.emit('unblock',{f})}else if(type!=='magic'){d*=D.BLOCK;blk=1}}const crit=src&&this.r()<(src.s?.crit||0);if(crit)d*=1.8;f.hp-=d;f.hitT=.25;if(src?.npc)this.dealt[src.npc.uid]=(this.dealt[src.npc.uid]||0)+d;this.emit('hurt',{f,d,blk,crit,type,src,big:o.big||0,kill:f.hp<=0,weak:(D.TYPE_MULT[type]?.[f.F.cls]??1)>1.3,resist:(D.TYPE_MULT[type]?.[f.F.cls]??1)<.7});if(f.hp<=0)this.killF(f);return d}
   killF(f){f.alive=false;this.kills++;this.gold+=f.F.gold;this.emit('die',{e:f});if(f.F.bomb){this.emit('blast',{row:f.row,x:f.x,own:1});for(const o of this.foes)if(o.alive&&Math.abs(o.row-f.row)<=1&&Math.abs(o.x-f.x)<=1.1)this.dmgTo(o,f.atk*1.6,'blunt',null)}}
   dmgU(u,raw,src,ranged){if(!u.alive)return;let d=raw*this.heat*60/(60+u.s.def)*(u.guardT>0?D.USK.guard.cut:1);if(ranged&&u.s.arrowRes)d*=u.s.arrowRes;u.hp-=d;u.hitT=.25;this.emit('hurtU',{u,d,src});if(!ranged&&src?.alive){if(u.s.riposte&&this.r()<u.s.riposte)this.dmgTo(src,u.s.atk*.7,u.s.type,u);if(u.s.thorns)this.dmgTo(src,d*u.s.thorns+4,'blunt',u)}if(u.hp<=0){u.alive=false;this.down.add(u.npc.uid);this.emit('die',{e:u});this.units=this.units.filter(x=>x!==u)}}
-  target(u){let b=null;const s=u.s;for(const f of this.foes){if(!f.alive||f.jump||f.x>D.COLS+.1)continue;const dx=f.x-u.x;const same=f.row===u.row;if(!same)continue;if(dx<-.45||dx>reach(s,f))continue;if(!b||f.x<b.x)b=f}return b}
+  target(u){let b=null;const s=u.s;for(const f of this.foes){if(!f.alive||f.jump||f.x>D.COLS+.1)continue;const dx=f.x-u.x;const same=f.row===u.row;if(!same)continue;if(dx<-.45||dx>reach(s,f))continue;if(!b||f.x<b.x)b=f}
+    if(!b&&s.rng<3&&!s.noatk&&!s.heal)for(const f of this.foes){if(!f.alive||f.jump||Math.abs(f.row-u.row)!==1)continue;const dx=f.x-u.x;if(dx<-.55||dx>D.SIDE.r)continue;if(!b||f.x<b.x)b=f}return b}
   // a healer looks for the comrade in most need, three lanes wide
   hurtAlly(u){let b=null,bv=.96;for(const o of this.units)if(o.alive&&Math.abs(o.row-u.row)<=1&&Math.abs(o.x-u.x)<=u.s.rng&&!(o.arrive>0)){const q=o.hp/o.max;if(q<bv){bv=q;b=o}}return b}
   step(){const dt=DT;this.t+=dt;if(this.state!=='run')return;this.heat=1+Math.max(0,this.t-170)*.02;
@@ -125,6 +134,7 @@ export class Battle{
     // allies
     for(const u of this.units){if(!u.alive)continue;u.hitT=Math.max(0,u.hitT-dt);if(u.arrive>0){u.arrive-=dt;continue}if(u.stun>0){u.stun-=dt;u.atkT=-1;continue}
       u.guardT=Math.max(0,u.guardT-dt);if(u.rageT>0){u.rageT-=dt;if(u.rageT<=0){u.rage=1;this.emit('calm',{u})}}if(u.sk&&u.en<1)u.en=Math.min(1,u.en+dt*(u.atkT>=0||u.tgt?.alive?D.USK.gain:D.USK.idle));if(u.s.aura)for(const o of this.units)if(o.alive&&Math.abs(o.row-u.row)<=1&&Math.abs(o.col-u.col)<=1)o.hp=Math.min(o.max,o.hp+u.s.aura*dt);
+      if(u.wait&&u.en>=1&&u.atkT<0&&this.dash(u))this.use(u);
       const sp=u.s.spd*(this.rallyT>0?D.SKILLS.rally.spd:1)*(u.rageT>0?D.USK.blood.spd:1);u.cd-=dt*sp;
       if(u.atkT>=0){u.atkT+=dt*sp;if(!u.done&&u.atkT>=.42){u.done=true;this.strike(u)}if(u.atkT>=1)u.atkT=-1}
       else if(u.cd<=0){const h=u.s.heal&&this.hurtAlly(u);if(h){u.cd=1;u.atkT=0;u.done=false;u.tgt=h;u.combo++;this.emit('atk',{e:u,spd:sp,tgt:h,heal:1});continue}const f=this.target(u);if(f){u.cd=1;u.atkT=0;u.done=false;u.tgt=f;u.combo++;this.emit('atk',{e:u,spd:sp,tgt:f})}}}
@@ -158,7 +168,7 @@ export class Battle{
     if(s.heal&&f&&f.side===0){const o=f.alive?f:this.hurtAlly(u);if(!o)return;const T=.18+Math.hypot(o.row-u.row,o.x-u.x)*.07;this.shots.push({kind:'hheal',t:T,o,u,d:atk});this.emit('mend',{u,o,T});return}
     if(s.key==='bow'){if(!f.alive){const g=this.target(u);if(!g)return;u.tgt=g}const g=u.tgt;const T=Math.max(.12,(g.x-u.x)*.075);this.shots.push({kind:'arrow',t:T,f:g,u,dmg:atk});this.emit('shot',{u,f:g,T});return}
     if(s.key==='staff'||s.key==='holy'){const g=f.alive?f:this.target(u);if(!g)return;const T=.25+(g.x-u.x)*.09;if(s.heal){this.shots.push({kind:'arrow',t:T,f:g,u,dmg:atk*.7,ty:'magic'});this.emit('ray',{u,f:g,T});return}this.shots.push({kind:'orb',t:T,f:g,u,dmg:atk,rank:u.npc.hands[0].rank});this.emit('orb',{u,f:g,T});return}
-    const inR=this.foes.filter(g=>g.alive&&g.row===u.row&&g.x-u.x>-.45&&g.x-u.x<=reach(s,g)+.18).sort((a,b)=>a.x-b.x);if(!inR.length)return;const g=inR.includes(f)?f:inR[0];
+    const inR=this.foes.filter(g=>g.alive&&g.row===u.row&&g.x-u.x>-.45&&g.x-u.x<=reach(s,g)+.18).sort((a,b)=>a.x-b.x);const aside=!inR.length&&f?.alive&&Math.abs(f.row-u.row)===1&&f.x-u.x>-1&&f.x-u.x<=D.SIDE.r+.35;if(!inR.length&&!aside)return;const g=aside||inR.includes(f)?f:inR[0];if(aside)atk*=D.SIDE.m;
     const type=s.type2&&u.combo%2?s.type2:s.type; let a=atk;if(s.execute&&g.hp<g.max*s.execute)a*=2.1;if(s.shred)g.shred=Math.min(45,(g.shred||0)+s.shred);
     this.dmgTo(g,a,type,u);if(s.stun&&this.r()<s.stun&&!g.F.boss){g.stun=1.1;this.emit('stun',{f:g})}
     if(s.pierceAll)for(const o of inR)if(o!==g)this.dmgTo(o,atk*s.pierceAll,type,u);
@@ -207,6 +217,8 @@ export class Run{
   mkCamp(){const r=rng((this.seed*131+this.stageI*7+this.endless*977+5)>>>0),K=Object.keys(D.MERCS).sort(()=>r()-.5).slice(0,D.HIRE.offers);this.camp=[];this.hires=0;for(const k of K)this.camp.push(this.mkMerc(k,r))}
   mkMerc(k,r=rng((this.seed^(this.stageI*97+(this.hires||0)*13+uid()))>>>0)){const M=D.MERCS[k],i=this.tier,rk=Math.min(4,D.HIRE.rank[i]+(this.endless>6?1:0)),n=recruit(r,this.roster.concat(this.hired,this.camp).map(u=>u.name));n.merc=k;n.trait='none';n.mul=D.HIRE.mul[i]*(1+Math.max(0,this.endless-1)*.04);n.hands=[item(M.hands[0],rk),M.hands[1]?item(M.hands[1],rk):null];if(n.hands[0].id==='shield')n.hands.reverse();n.armor=item(M.armor,rk);n.helm=item(M.helm,rk);giveLooks([...this.roster,...this.hired,...this.camp,n]);return n}
   hireCost(n){return Math.round(D.HIRE.price[this.tier]*D.MERCS[n.merc].k*(1+(this.hires||0)*D.HIRE.step)*(1+Math.max(0,this.endless-1)*.05))}
+  // what the cheapest hired sword costs before the price climbs
+  get sword(){return Math.min(...this.camp.map(n=>D.HIRE.price[this.tier]*D.MERCS[n.merc].k))*(1+Math.max(0,this.endless-1)*.05)}
   // gold taken from the field in this battle can be spent before it is over
   purse(b){return this.gold+(b&&!b.over?b.gold:0)}
   pay(c,b){if(this.purse(b)<c)return false;if(b&&!b.over){const q=Math.min(b.gold,c);b.gold-=q;c-=q}this.gold-=c;return true}
